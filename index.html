@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>JunChat Ultimate</title>
+  <meta charset="UTF-8">
+  <style>
+    body { font-family:sans-serif; background:#e5ddd5; margin:0; }
+    #login, #chat { max-width:400px; margin:20px auto; padding:10px; background:#fff; border-radius:10px; }
+    #messages { height:400px; overflow-y:scroll; border:1px solid #ccc; padding:5px; margin-bottom:10px; display:flex; flex-direction:column; }
+    .msg { display:flex; align-items:flex-end; margin:5px 0; max-width:80%; word-wrap:break-word; cursor:pointer; }
+    .mine { align-self:flex-end; flex-direction:row-reverse; background:#dcf8c6; border-radius:10px 10px 0 10px; padding:5px; }
+    .other { align-self:flex-start; background:#fff; border-radius:10px 10px 10px 0; padding:5px; }
+    .msg-content { display:flex; flex-direction:column; }
+    .msg img.chat-img { max-width:150px; border-radius:5px; margin-top:5px; }
+    .msg .timestamp { font-size:10px; color:#555; text-align:right; }
+    .avatar { width:30px; height:30px; border-radius:50%; margin:5px; background:#ccc; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:bold; font-size:14px; }
+    #input-area { display:flex; gap:5px; }
+    input, button { padding:5px; border-radius:5px; border:1px solid #ccc; }
+    button { border:none; background:#25d366; color:#fff; cursor:pointer; }
+    button:hover { background:#128c7e; }
+  </style>
+</head>
+<body>
+
+<div id="login">
+  <h2 style="text-align:center;">JunChat Ultimate</h2>
+  <input id="username" placeholder="Masukkan nama pengguna" />
+  <button onclick="login()">Masuk</button>
+</div>
+
+<div id="chat" style="display:none;">
+  <h2 style="text-align:center;">JunChat Ultimate</h2>
+  <div id="messages"></div>
+  <div id="input-area">
+    <input id="msg" placeholder="Tulis pesan..." />
+    <input type="file" id="imgFile" />
+    <button onclick="sendMessage()">Kirim</button>
+    <button onclick="addEmoji()">😀</button>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage-compat.js"></script>
+
+<script>
+  // ========================
+  // GANTI CONFIG FIREBASE DI SINI
+  const firebaseConfig = {
+    apiKey: "API_KEY",
+    authDomain: "PROJECT_ID.firebaseapp.com",
+    databaseURL: "https://PROJECT_ID.firebaseio.com",
+    projectId: "PROJECT_ID",
+    storageBucket: "PROJECT_ID.appspot.com",
+    messagingSenderId: "SENDER_ID",
+    appId: "APP_ID"
+  };
+  // ========================
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  const storage = firebase.storage();
+
+  let username = localStorage.getItem("junUsername") || "";
+
+  if(username) {
+    document.getElementById("login").style.display = "none";
+    document.getElementById("chat").style.display = "block";
+    document.getElementById("username").value = username;
+  }
+
+  function login() {
+    const input = document.getElementById("username").value.trim();
+    if(!input) return alert("Masukkan nama pengguna!");
+    username = input;
+    localStorage.setItem("junUsername", username);
+    document.getElementById("login").style.display = "none";
+    document.getElementById("chat").style.display = "block";
+  }
+
+  const messagesDiv = document.getElementById("messages");
+
+  function sendMessage() {
+    const text = document.getElementById("msg").value.trim();
+    const file = document.getElementById("imgFile").files[0];
+
+    if(!text && !file) return;
+
+    if(file) {
+      const storageRef = storage.ref('images/' + Date.now() + '_' + file.name);
+      storageRef.put(file).then(() => {
+        storageRef.getDownloadURL().then(url => {
+          pushMessage({ user: username, text: text, img: url });
+        });
+      });
+    } else {
+      pushMessage({ user: username, text: text });
+    }
+    document.getElementById("msg").value = "";
+    document.getElementById("imgFile").value = "";
+  }
+
+  function addEmoji() {
+    const emoji = prompt("Masukkan emoji:", "😀");
+    if(emoji) document.getElementById("msg").value += emoji;
+  }
+
+  function pushMessage(data) {
+    data.timestamp = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    db.ref("messages").push(data);
+  }
+
+  function renderMessage(snapshot) {
+    const data = snapshot.val();
+    const msg = document.createElement("div");
+    msg.classList.add("msg");
+    msg.classList.add(data.user === username ? "mine" : "other");
+
+    const avatar = document.createElement("div");
+    avatar.classList.add("avatar");
+    avatar.textContent = data.user.charAt(0).toUpperCase();
+
+    const content = document.createElement("div");
+    content.classList.add("msg-content");
+    content.innerHTML = `<strong>${data.user}</strong>: ${data.text || ''}` + 
+                        (data.img ? `<br><img src="${data.img}" class="chat-img" />` : '') + 
+                        `<span class="timestamp">${data.timestamp}</span>`;
+
+    msg.appendChild(avatar);
+    msg.appendChild(content);
+
+    msg.onclick = function() {
+      if(data.user === username) {
+        if(confirm("Hapus pesan ini?")) snapshot.ref.remove();
+      }
+    };
+
+    messagesDiv.appendChild(msg);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+  }
+
+  db.ref("messages").on("child_added", renderMessage);
+  db.ref("messages").on("child_removed", () => {
+    messagesDiv.innerHTML = "";
+    db.ref("messages").once("value").then(all => {
+      all.forEach(renderMessage);
+    });
+  });
+</script>
+
+</body>
+    </html>
